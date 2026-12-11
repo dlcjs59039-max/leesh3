@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>실시간 데이터 인포그래픽 대시보드</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- PapaParse for robust CSV parsing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <!-- Chart.js for data visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- Google Fonts: Inter & Pretendard -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" as="style" crossorigin href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css" />
+    <script>
+        tailwind.config = {
+            darkMode: 'media',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Pretendard', 'Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+</head>
+<body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 min-h-screen font-sans antialiased selection:bg-indigo-500 selection:text-white">
+
+    <!-- 상단 내비게이션 / 컨트롤 헤더 -->
+    <header class="sticky top-0 z-30 bg-white/80 dark:bg-slate-900/80 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+                <!-- 타이틀 및 상태 배지 -->
+                <div class="flex items-center gap-3">
+                    <div class="p-2.5 bg-indigo-600 text-white rounded-xl shadow-md shadow-indigo-500/20">
+                        <i data-lucide="bar-chart-3" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2.5">
+                            <h1 class="text-xl sm:text-2xl font-bold tracking-tight">실시간 인포그래픽 대시보드</h1>
+                            <span id="connection-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">
+                                <span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span>
+                                연결 중...
+                            </span>
+                        </div>
+                        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5 flex items-center gap-2">
+                            <span>Google Sheets 실시간 연동</span>
+                            <span>•</span>
+                            <span id="last-updated">업데이트 대기 중</span>
+                        </p>
+                    </div>
+                </div>
+
+                <!-- 우측 액션 컨트롤 -->
+                <div class="flex flex-wrap items-center gap-2 sm:gap-3">
+                    <!-- 자동 새로고침 토글 -->
+                    <div class="flex items-center gap-2 bg-slate-100 dark:bg-slate-800 px-3 py-2 rounded-xl border border-slate-200 dark:border-slate-700">
+                        <label for="auto-refresh-toggle" class="text-xs font-medium text-slate-600 dark:text-slate-300 cursor-pointer select-none">
+                            자동 갱신 (30초)
+                        </label>
+                        <input type="checkbox" id="auto-refresh-toggle" checked class="w-4 h-4 text-indigo-600 bg-white border-slate-300 rounded focus:ring-indigo-500 cursor-pointer">
+                    </div>
+
+                    <!-- 수동 새로고침 버튼 -->
+                    <button id="refresh-btn" class="inline-flex items-center gap-2 px-4 py-2 bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white text-sm font-medium rounded-xl shadow-sm transition-all cursor-pointer">
+                        <i data-lucide="refresh-cw" id="refresh-icon" class="w-4 h-4"></i>
+                        <span>새로고침</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 데이터 소스 URL 입력/변경 바 (접이식 또는 컴팩트 바) -->
+            <div class="mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80 flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                <div class="relative flex-1">
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <i data-lucide="link" class="w-4 h-4 text-slate-400"></i>
+                    </div>
+                    <input type="text" id="csv-url-input" 
+                        value="https://docs.google.com/spreadsheets/d/e/2PACX-1vTQ9mtyn6DEs4OvES4jvPTbk_l4maVks-ucBuiud0l24X2nvVenyga8IfF2PznwzDOS6uIIGVL_orJn/pub?output=csv"
+                        placeholder="Google Sheets CSV 게시 URL을 입력하세요"
+                        class="w-full pl-9 pr-3 py-1.5 text-xs bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-600 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <button id="apply-url-btn" class="px-3 py-1.5 bg-slate-200 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-medium rounded-lg transition-colors whitespace-nowrap">
+                    URL 적용
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 알림 / 메시지 배너 (CORS 오류 또는 폴백 안내용) -->
+    <div id="alert-banner" class="hidden max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-4">
+        <div class="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800/60 flex items-start gap-3">
+            <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5"></i>
+            <div class="flex-1 text-sm text-amber-800 dark:text-amber-200">
+                <p class="font-semibold" id="alert-title">데이터 연결 안내</p>
+                <p class="mt-1 text-xs opacity-90" id="alert-message"></p>
+            </div>
+            <button onclick="document.getElementById('alert-banner').classList.add('hidden')" class="text-amber-600 dark:text-amber-400 hover:opacity-75">
+                <i data-lucide="x" class="w-4 h-4"></i>
+            </button>
+        </div>
+    </div>
+
+    <!-- 메인 대시보드 콘텐츠 -->
+    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+
+        <!-- 1. 인포그래픽 핵심 요약 카드 (KPI Cards) -->
+        <section id="kpi-section" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <!-- 자바스크립트로 동적 렌더링 -->
+        </section>
+
+        <!-- 2. 차트 시각화 컨트롤 및 메인 차트 그리드 -->
+        <section class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- 좌측 2칸: 메인 트렌드 / 막대 비교 차트 -->
+            <div class="lg:col-span-2 bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-5">
+                    <div>
+                        <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                            <i data-lucide="trending-up" class="w-5 h-5 text-indigo-500"></i>
+                            <span id="main-chart-title">항목별 수치 비교 및 추이</span>
+                        </h2>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">기준 컬럼과 수치 컬럼을 선택하여 실시간 분석</p>
+                    </div>
+                    <!-- 축 선택기 -->
+                    <div class="flex flex-wrap items-center gap-2">
+                        <select id="x-axis-select" class="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                        <select id="y-axis-select" class="text-xs bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                        <div class="inline-flex rounded-lg bg-slate-100 dark:bg-slate-800 p-0.5 border border-slate-200 dark:border-slate-700">
+                            <button type="button" data-chart-type="bar" class="chart-type-btn px-2.5 py-1 text-xs font-medium rounded-md bg-white dark:bg-slate-700 text-indigo-600 dark:text-indigo-400 shadow-xs">막대</button>
+                            <button type="button" data-chart-type="line" class="chart-type-btn px-2.5 py-1 text-xs font-medium rounded-md text-slate-600 dark:text-slate-400 hover:text-slate-900">추이</button>
+                        </div>
+                    </div>
+                </div>
+                <div class="relative flex-1 min-h-[280px] sm:min-h-[320px] w-full">
+                    <canvas id="mainChart"></canvas>
+                </div>
+            </div>
+
+            <!-- 우측 1칸: 비율 인포그래픽 (도넛 차트 + 상위 비중 프로그레스 바) -->
+            <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 sm:p-6 border border-slate-200 dark:border-slate-800 shadow-sm flex flex-col">
+                <div class="mb-4">
+                    <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <i data-lucide="pie-chart" class="w-5 h-5 text-emerald-500"></i>
+                        <span>구성 비중 인포그래픽</span>
+                    </h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">상위 카테고리별 점유율 요약</p>
+                </div>
+                <div class="relative h-48 w-full flex items-center justify-center">
+                    <canvas id="doughnutChart"></canvas>
+                </div>
+                <!-- 상위 항목 인포그래픽 프로그레스 리스트 -->
+                <div id="top-ranking-list" class="mt-5 space-y-3 flex-1 overflow-y-auto max-h-48 pr-1">
+                    <!-- 자바스크립트로 동적 생성 -->
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. 인포그래픽 인사이트 요약 배너 -->
+        <section id="insight-cards" class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <!-- 동적 인사이트 생성 영역 -->
+        </section>
+
+        <!-- 4. 실시간 원본 데이터 탐색 테이블 -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden">
+            <div class="p-5 sm:p-6 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                <div>
+                    <h2 class="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <i data-lucide="table" class="w-5 h-5 text-sky-500"></i>
+                        <span>실시간 데이터 시트 뷰</span>
+                        <span id="row-count-badge" class="ml-1 px-2 py-0.5 text-xs font-semibold rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">0건</span>
+                    </h2>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">스프레드시트에서 불러온 전체 레코드 검색 및 정렬</p>
+                </div>
+                <!-- 검색창 -->
+                <div class="relative w-full sm:w-64">
+                    <div class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+                        <i data-lucide="search" class="w-4 h-4 text-slate-400"></i>
+                    </div>
+                    <input type="text" id="table-search" placeholder="키워드 검색..." 
+                        class="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+            </div>
+
+            <div class="overflow-x-auto max-h-[420px]">
+                <table class="w-full text-left border-collapse">
+                    <thead id="table-head" class="bg-slate-50 dark:bg-slate-800/80 sticky top-0 z-10 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 border-b border-slate-200 dark:border-slate-700">
+                        <!-- 동적 헤더 -->
+                    </thead>
+                    <tbody id="table-body" class="divide-y divide-slate-100 dark:divide-slate-800 text-sm">
+                        <!-- 동적 행 -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- 푸터 -->
+    <footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-center text-xs text-slate-400 dark:text-slate-500">
+        실시간 스프레드시트 데이터 시각화 엔진 • 브라우저에서 직접 CSV를 파싱하여 렌더링합니다.
+    </footer>
+
+    <script>
+        /**
+         * 실시간 대시보드 상태 관리 객체
+         */
+        const state = {
+            csvUrl: document.getElementById('csv-url-input').value.trim(),
+            rawData: [],
+            headers: [],
+            numericHeaders: [],
+            categoricalHeaders: [],
+            selectedX: '',
+            selectedY: '',
+            chartType: 'bar',
+            mainChartInstance: null,
+            doughnutChartInstance: null,
+            refreshTimer: null,
+            isDemoMode: false
+        };
+
+        // 인포그래픽 컬러 팔레트
+        const PALETTE = [
+            '#6366f1', // Indigo
+            '#10b981', // Emerald
+            '#f59e0b', // Amber
+            '#ec4899', // Pink
+            '#06b6d4', // Cyan
+            '#8b5cf6', // Violet
+            '#f97316', // Orange
+            '#14b8a6'  // Teal
+        ];
+
+        /**
+         * 초기화 및 이벤트 리스너 등록
+         */
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            setupEventListeners();
+            fetchAndRenderData();
+            startAutoRefresh();
+        });
+
+        function setupEventListeners() {
+            // 수동 새로고침
+            document.getElementById('refresh-btn').addEventListener('click', () => {
+                fetchAndRenderData(true);
+            });
+
+            // URL 변경 적용
+            document.getElementById('apply-url-btn').addEventListener('click', () => {
+                const newUrl = document.getElementById('csv-url-input').value.trim();
+                if (newUrl) {
+                    state.csvUrl = newUrl;
+                    fetchAndRenderData(true);
+                }
+            });
+
+            // 자동 갱신 토글
+            document.getElementById('auto-refresh-toggle').addEventListener('change', (e) => {
+                if (e.target.checked) {
+                    startAutoRefresh();
+                } else {
+                    clearInterval(state.refreshTimer);
+                }
+            });
+
+            // 축 변경
+            document.getElementById('x-axis-select').addEventListener('change', (e) => {
+                state.selectedX = e.target.value;
+                updateCharts();
+            });
+            document.getElementById('y-axis-select').addEventListener('change', (e) => {
+                state.selectedY = e.target.value;
+                updateCharts();
+            });
+
+            // 차트 타입 전환 (막대 / 추이)
+            document.querySelectorAll('.chart-type-btn').forEach(btn => {
+                btn.addEventListener('click', (e) => {
+                    document.querySelectorAll('.chart-type-btn').forEach(b => {
+                        b.classList.remove('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-xs');
+                        b.classList.add('text-slate-600', 'dark:text-slate-400');
+                    });
+                    e.target.classList.add('bg-white', 'dark:bg-slate-700', 'text-indigo-600', 'dark:text-indigo-400', 'shadow-xs');
+                    e.target.classList.remove('text-slate-600', 'dark:text-slate-400');
+                    state.chartType = e.target.dataset.chartType;
+                    updateCharts();
+                });
+            });
+
+            // 테이블 검색
+            document.getElementById('table-search').addEventListener('input', (e) => {
+                renderTable(e.target.value.toLowerCase());
+            });
+        }
+
+        function startAutoRefresh() {
+            if (state.refreshTimer) clearInterval(state.refreshTimer);
+            state.refreshTimer = setInterval(() => {
+                if (document.getElementById('auto-refresh-toggle').checked) {
+                    fetchAndRenderData(false);
+                }
+            }, 30000); // 30초마다 갱신
+        }
+
+        /**
+         * Google Sheets CSV 데이터 가져오기 (CORS 프록시 폴백 포함)
+         */
+        async function fetchAndRenderData(isManual = false) {
+            const refreshIcon = document.getElementById('refresh-icon');
+            refreshIcon.classList.add('animate-spin');
+
+            // 캐시 방지를 위한 타임스탬프 쿼리 추가
+            const separator = state.csvUrl.includes('?') ? '&' : '?';
+            const targetUrl = `${state.csvUrl}${separator}_t=${Date.now()}`;
+
+            try {
+                let csvText = await tryFetchCsv(targetUrl);
+                parseAndProcessCsv(csvText, false);
+            } catch (error) {
+                console.warn('직접 및 프록시 연결 실패, 데모 데이터로 폴백합니다:', error);
+                loadFallbackDemoData();
+            } finally {
+                setTimeout(() => {
+                    refreshIcon.classList.remove('animate-spin');
+                }, 400);
+            }
+        }
+
+        async function tryFetchCsv(url) {
+            // 1차 시도: 직접 요청
+            try {
+                const res = await fetch(url);
+                if (res.ok) {
+                    const text = await res.text();
+                    if (text && !text.trim().startsWith('<!DOCTYPE')) return text;
+                }
+            } catch (e) {
+                // CORS 차단 시 프록시로 넘어감
+            }
+
+            // 2차 시도: 공개 CORS 프록시 활용
+            const proxyUrl = `https://api.allorigins.win/raw?url=${encodeURIComponent(url)}`;
+            const proxyRes = await fetch(proxyUrl);
+            if (!proxyRes.ok) throw new Error('Proxy fetch failed');
+            const proxyText = await proxyRes.text();
+            if (!proxyText || proxyText.trim().startsWith('<!DOCTYPE')) {
+                throw new Error('Invalid CSV content');
+            }
+            return proxyText;
+        }
+
+        /**
+         * CSV 텍스트 파싱 및 컬럼 유형 자동 분류
+         */
+        function parseAndProcessCsv(csvText, isDemo) {
+            Papa.parse(csvText, {
+                header: true,
+                skipEmptyLines: true,
+                complete: function(results) {
+                    if (!results.data || results.data.length === 0) {
+                        loadFallbackDemoData();
+                        return;
+                    }
+
+                    state.isDemoMode = isDemo;
+                    state.rawData = results.data;
+                    state.headers = results.meta.fields || Object.keys(results.data[0]);
+
+                    analyzeColumns();
+                    updateStatusBadge();
+                    populateAxisSelectors();
+                    renderKpiCards();
+                    updateCharts();
+                    renderInsights();
+                    renderTable(document.getElementById('table-search').value.toLowerCase());
+                },
+                error: function() {
+                    loadFallbackDemoData();
+                }
+            });
+        }
+
+        /**
+         * 데이터 컬럼 자동 분석 (숫자형 vs 카테고리/텍스트형)
+         */
+        function analyzeColumns() {
+            state.numericHeaders = [];
+            state.categoricalHeaders = [];
+
+            state.headers.forEach(header => {
+                let numericCount = 0;
+                let validCount = 0;
+
+                state.rawData.forEach(row => {
+                    const val = row[header];
+                    if (val !== undefined && val !== null && String(val).trim() !== '') {
+                        validCount++;
+                        const num = parseNumeric(val);
+                        if (!isNaN(num)) numericCount++;
+                    }
+                });
+
+                // 70% 이상이 숫자로 변환 가능하면 수치형 컬럼으로 분류
+                if (validCount > 0 && (numericCount / validCount) >= 0.7) {
+                    state.numericHeaders.push(header);
+                } else {
+                    state.categoricalHeaders.push(header);
+                }
+            });
+
+            // 기본 X축, Y축 설정
+            if (!state.headers.includes(state.selectedX)) {
+                state.selectedX = state.categoricalHeaders[0] || state.headers[0];
+            }
+            if (!state.numericHeaders.includes(state.selectedY)) {
+                state.selectedY = state.numericHeaders[0] || '';
+            }
+        }
+
+        /**
+         * 문자열에서 쉼표, 통화기호, 단위 등을 제거하고 순수 숫자로 변환
+         */
+        function parseNumeric(val) {
+            if (typeof val === 'number') return val;
+            if (!val) return NaN;
+            const cleaned = String(val).replace(/[,₩$€¥%\s원명건개]/g, '');
+            if (cleaned === '' || cleaned === '-') return NaN;
+            return Number(cleaned);
+        }
+
+        function formatNumber(num) {
+            if (isNaN(num)) return '-';
+            return new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 }).format(num);
+        }
+
+        /**
+         * 상단 상태 배지 업데이트
+         */
+        function updateStatusBadge() {
+            const badge = document.getElementById('connection-badge');
+            const updatedEl = document.getElementById('last-updated');
+            const alertBanner = document.getElementById('alert-banner');
+
+            const now = new Date();
+            const timeStr = now.toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+            updatedEl.textContent = `마지막 동기화: ${timeStr}`;
+
+            if (state.isDemoMode) {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300';
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-amber-500"></span> 샘플 미리보기 모드`;
+                
+                alertBanner.classList.remove('hidden');
+                document.getElementById('alert-title').textContent = '실시간 시트 접근 제한 안내 (샘플 데이터 표시 중)';
+                document.getElementById('alert-message').textContent = '현재 브라우저 환경 또는 시트 권한 정책으로 인해 외부 CSV에 직접 연결할 수 없어 인포그래픽 미리보기 데이터를 표시합니다. 상단 입력창에 공개된 CSV URL을 입력하거나 로컬 서버 환경에서 실행하면 실제 데이터가 즉시 반영됩니다.';
+            } else {
+                badge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-medium bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300';
+                badge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-ping"></span> 실시간 연결됨`;
+                alertBanner.classList.add('hidden');
+            }
+        }
+
+        /**
+         * 차트 축 선택 드롭다운 채우기
+         */
+        function populateAxisSelectors() {
+            const xSelect = document.getElementById('x-axis-select');
+            const ySelect = document.getElementById('y-axis-select');
+
+            xSelect.innerHTML = state.headers.map(h => 
+                `<option value="${h}" ${h === state.selectedX ? 'selected' : ''}>기준: ${h}</option>`
+            ).join('');
+
+            if (state.numericHeaders.length > 0) {
+                ySelect.innerHTML = state.numericHeaders.map(h => 
+                    `<option value="${h}" ${h === state.selectedY ? 'selected' : ''}>수치: ${h}</option>`
+                ).join('');
+                ySelect.classList.remove('hidden');
+            } else {
+                ySelect.innerHTML = `<option value="__count__">수치: 항목 빈도수(건)</option>`;
+            }
+        }
+
+        /**
+         * 1. KPI 인포그래픽 카드 렌더링
+         */
+        function renderKpiCards() {
+            const container = document.getElementById('kpi-section');
+            const totalRows = state.rawData.length;
+            const cards = [];
+
+            // 카드 1: 총 데이터 레코드 수
+            cards.push({
+                title: '총 데이터 건수',
+                value: `${formatNumber(totalRows)}건`,
+                sub: `${state.headers.length}개 항목 분석 중`,
+                icon: 'database',
+                color: 'indigo'
+            });
+
+            // 수치형 컬럼 기반 최대 3개 KPI 자동 생성
+            state.numericHeaders.slice(0, 3).forEach((col, idx) => {
+                const values = state.rawData.map(r => parseNumeric(r[col])).filter(v => !isNaN(v));
+                const sum = values.reduce((a, b) => a + b, 0);
+                const avg = values.length ? sum / values.length : 0;
+                const colors = ['emerald', 'amber', 'sky'];
+                const icons = ['layers', 'activity', 'award'];
+
+                cards.push({
+                    title: `${col} 합계`,
+                    value: formatNumber(sum),
+                    sub: `평균 ${formatNumber(avg)} / 최대 ${formatNumber(Math.max(...values))}`,
+                    icon: icons[idx % icons.length],
+                    color: colors[idx % colors.length]
+                });
+            });
+
+            // 수치형 컬럼이 부족할 경우 카테고리 고유값 수로 보충
+            if (cards.length < 4 && state.categoricalHeaders.length > 0) {
+                const catCol = state.categoricalHeaders[0];
+                const uniqueCount = new Set(state.rawData.map(r => r[catCol])).size;
+                cards.push({
+                    title: `${catCol} 고유 분류`,
+                    value: `${formatNumber(uniqueCount)}종`,
+                    sub: '중복 제외 카테고리 수',
+                    icon: 'tag',
+                    color: 'pink'
+                });
+            }
+
+            const colorStyles = {
+                indigo: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/60 dark:text-indigo-400',
+                emerald: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400',
+                amber: 'bg-amber-50 text-amber-600 dark:bg-amber-950/60 dark:text-amber-400',
+                sky: 'bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400',
+                pink: 'bg-pink-50 text-pink-600 dark:bg-pink-950/60 dark:text-pink-400'
+            };
+
+            container.innerHTML = cards.map(card => `
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm hover:shadow-md transition-shadow">
+                    <div class="flex items-start justify-between">
+                        <div>
+                            <p class="text-xs font-medium text-slate-500 dark:text-slate-400">${card.title}</p>
+                            <h3 class="text-2xl sm:text-3xl font-bold text-slate-900 dark:text-white mt-1.5 tracking-tight">${card.value}</h3>
+                        </div>
+                        <div class="p-2.5 rounded-xl ${colorStyles[card.color]}">
+                            <i data-lucide="${card.icon}" class="w-5 h-5"></i>
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 mt-3 pt-3 border-t border-slate-100 dark:border-slate-800/80 truncate">
+                        ${card.sub}
+                    </p>
+                </div>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        /**
+         * 2. 메인 차트 및 구성 비중 도넛 차트 업데이트
+         */
+        function updateCharts() {
+            const xCol = state.selectedX;
+            const yCol = state.selectedY;
+            const isCountMode = !yCol || yCol === '__count__';
+
+            // X축 기준 그룹화 및 합산
+            const grouped = {};
+            state.rawData.forEach(row => {
+                const key = String(row[xCol] || '미지정').trim();
+                const val = isCountMode ? 1 : (parseNumeric(row[yCol]) || 0);
+                grouped[key] = (grouped[key] || 0) + val;
+            });
+
+            const labels = Object.keys(grouped);
+            const values = Object.values(grouped);
+
+            document.getElementById('main-chart-title').textContent = 
+                isCountMode ? `${xCol}별 분포 현황` : `${xCol}별 ${yCol} 현황`;
+
+            const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+            const gridColor = isDark ? 'rgba(255, 255, 255, 0.06)' : 'rgba(0, 0, 0, 0.05)';
+            const textColor = isDark ? '#94a3b8' : '#64748b';
+
+            // 메인 차트 렌더링
+            const mainCtx = document.getElementById('mainChart').getContext('2d');
+            if (state.mainChartInstance) state.mainChartInstance.destroy();
+
+            state.mainChartInstance = new Chart(mainCtx, {
+                type: state.chartType,
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: isCountMode ? '건수' : yCol,
+                        data: values,
+                        backgroundColor: state.chartType === 'bar' 
+                            ? labels.map((_, i) => PALETTE[i % PALETTE.length] + 'CC')
+                            : 'rgba(99, 102, 241, 0.15)',
+                        borderColor: state.chartType === 'bar'
+                            ? labels.map((_, i) => PALETTE[i % PALETTE.length])
+                            : '#6366f1',
+                        borderWidth: 2,
+                        borderRadius: state.chartType === 'bar' ? 8 : 0,
+                        fill: state.chartType === 'line',
+                        tension: 0.35,
+                        pointBackgroundColor: '#6366f1',
+                        pointRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            backgroundColor: isDark ? '#1e293b' : '#0f172a',
+                            padding: 12,
+                            cornerRadius: 10
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: { color: textColor, font: { size: 11 } }
+                        },
+                        y: {
+                            grid: { color: gridColor },
+                            ticks: { color: textColor, font: { size: 11 } },
+                            beginAtZero: true
+                        }
+                    }
+                }
+            });
+
+            // 상위 항목 정렬 (도넛 차트 및 인포그래픽 바용)
+            const sortedEntries = Object.entries(grouped)
+                .sort((a, b) => b[1] - a[1]);
+            const topEntries = sortedEntries.slice(0, 6);
+            const totalSum = values.reduce((a, b) => a + b, 0) || 1;
+
+            // 도넛 차트 렌더링
+            const doughnutCtx = document.getElementById('doughnutChart').getContext('2d');
+            if (state.doughnutChartInstance) state.doughnutChartInstance.destroy();
+
+            state.doughnutChartInstance = new Chart(doughnutCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: topEntries.map(e => e[0]),
+                    datasets: [{
+                        data: topEntries.map(e => e[1]),
+                        backgroundColor: PALETTE,
+                        borderWidth: isDark ? 2 : 2,
+                        borderColor: isDark ? '#0f172a' : '#ffffff',
+                        hoverOffset: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '68%',
+                    plugins: {
+                        legend: { display: false }
+                    }
+                }
+            });
+
+            // 우측 하단 인포그래픽 비중 프로그레스 리스트 렌더링
+            const rankingContainer = document.getElementById('top-ranking-list');
+            rankingContainer.innerHTML = topEntries.map(([name, val], idx) => {
+                const pct = ((val / totalSum) * 100).toFixed(1);
+                const color = PALETTE[idx % PALETTE.length];
+                return `
+                    <div>
+                        <div class="flex items-center justify-between text-xs mb-1">
+                            <span class="font-medium text-slate-700 dark:text-slate-200 flex items-center gap-1.5 truncate max-w-[60%]">
+                                <span class="w-2.5 h-2.5 rounded-full shrink-0" style="background-color: ${color}"></span>
+                                <span class="truncate">${name}</span>
+                            </span>
+                            <span class="text-slate-500 dark:text-slate-400 font-semibold">
+                                ${formatNumber(val)} <span class="text-[11px] font-normal">(${pct}%)</span>
+                            </span>
+                        </div>
+                        <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                            <div class="h-full rounded-full transition-all duration-500" style="width: ${pct}%; background-color: ${color}"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        /**
+         * 3. 자동 인포그래픽 인사이트 카드 렌더링
+         */
+        function renderInsights() {
+            const container = document.getElementById('insight-cards');
+            const xCol = state.selectedX;
+            const yCol = state.selectedY;
+            const isCountMode = !yCol || yCol === '__count__';
+
+            const grouped = {};
+            state.rawData.forEach(row => {
+                const key = String(row[xCol] || '미지정').trim();
+                const val = isCountMode ? 1 : (parseNumeric(row[yCol]) || 0);
+                grouped[key] = (grouped[key] || 0) + val;
+            });
+
+            const entries = Object.entries(grouped).sort((a, b) => b[1] - a[1]);
+            const topItem = entries[0] || ['-', 0];
+            const bottomItem = entries[entries.length - 1] || ['-', 0];
+            const total = entries.reduce((acc, cur) => acc + cur[1], 0) || 1;
+            const topShare = ((topItem[1] / total) * 100).toFixed(1);
+
+            const insights = [
+                {
+                    badge: '최고 성과 항목',
+                    title: `${topItem[0]}`,
+                    desc: `전체 ${isCountMode ? '건수' : yCol} 중 ${topShare}% (${formatNumber(topItem[1])})를 차지하며 가장 높은 비중을 기록했습니다.`,
+                    icon: 'trophy',
+                    accent: 'text-amber-500 bg-amber-50 dark:bg-amber-950/50'
+                },
+                {
+                    badge: '데이터 분포 격차',
+                    title: `${formatNumber(topItem[1] - bottomItem[1])} 차이`,
+                    desc: `최상위(${topItem[0]})와 최하위(${bottomItem[0]}) 항목 간의 수치 편차입니다.`,
+                    icon: 'git-compare',
+                    accent: 'text-indigo-500 bg-indigo-50 dark:bg-indigo-950/50'
+                },
+                {
+                    badge: '실시간 모니터링 상태',
+                    title: `${entries.length}개 그룹 활성`,
+                    desc: `총 ${state.rawData.length}개의 실시간 레코드가 정상적으로 집계 및 시각화되고 있습니다.`,
+                    icon: 'check-circle-2',
+                    accent: 'text-emerald-500 bg-emerald-50 dark:bg-emerald-950/50'
+                }
+            ];
+
+            container.innerHTML = insights.map(item => `
+                <div class="bg-white dark:bg-slate-900 rounded-2xl p-5 border border-slate-200 dark:border-slate-800 shadow-sm flex items-start gap-4">
+                    <div class="p-3 rounded-xl shrink-0 ${item.accent}">
+                        <i data-lucide="${item.icon}" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-400">${item.badge}</span>
+                        <h4 class="text-base font-bold text-slate-900 dark:text-white mt-0.5">${item.title}</h4>
+                        <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">${item.desc}</p>
+                    </div>
+                </div>
+            `).join('');
+
+            lucide.createIcons();
+        }
+
+        /**
+         * 4. 실시간 데이터 테이블 렌더링
+         */
+        function renderTable(searchQuery = '') {
+            const thead = document.getElementById('table-head');
+            const tbody = document.getElementById('table-body');
+            const badge = document.getElementById('row-count-badge');
+
+            const filtered = state.rawData.filter(row => {
+                if (!searchQuery) return true;
+                return Object.values(row).some(val => 
+                    String(val).toLowerCase().includes(searchQuery)
+                );
+            });
+
+            badge.textContent = `${filtered.length}건`;
+
+            thead.innerHTML = `
+                <tr>
+                    <th class="py-3.5 px-4 w-12 text-center">#</th>
+                    ${state.headers.map(h => `<th class="py-3.5 px-4 whitespace-nowrap">${h}</th>`).join('')}
+                </tr>
+            `;
+
+            if (filtered.length === 0) {
+                tbody.innerHTML = `
+                    <tr>
+                        <td colspan="${state.headers.length + 1}" class="py-8 text-center text-slate-400">
+                            일치하는 데이터가 없습니다.
+                        </td>
+                    </tr>
+                `;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map((row, idx) => `
+                <tr class="hover:bg-slate-50/80 dark:hover:bg-slate-800/50 transition-colors">
+                    <td class="py-3 px-4 text-center text-xs text-slate-400 font-mono">${idx + 1}</td>
+                    ${state.headers.map(h => {
+                        const val = row[h] ?? '';
+                        const isNum = state.numericHeaders.includes(h);
+                        return `<td class="py-3 px-4 whitespace-nowrap ${isNum ? 'font-medium text-slate-900 dark:text-slate-100' : 'text-slate-600 dark:text-slate-300'}">${val}</td>`;
+                    }).join('')}
+                </tr>
+            `).join('');
+        }
+
+        /**
+         * 외부 네트워크 차단 시 동작하는 폴백 샘플 데이터
+         */
+        function loadFallbackDemoData() {
+            const sampleCsv = `구분,부서,진행건수,완료건수,달성률,예산집행액
+1월,기획전략팀,42,39,92.8,14500000
+2월,디지털혁신팀,58,54,93.1,21000000
+3월,데이터분석팀,65,61,93.8,18900000
+4월,서비스운영팀,80,72,90.0,25400000
+5월,마케팅성장팀,74,69,93.2,29800000
+6월,고객경험팀,91,87,95.6,19200000`;
+            parseAndProcessCsv(sampleCsv, true);
+        }
+    </script>
+</body>
+</html>
